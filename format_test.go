@@ -21,6 +21,7 @@ func TestFormatterMatchesFloat64(t *testing.T) {
 		"%e", "%E", "%f", "%F", "%.3e", "%.0e", "%.10f", "%.0f", "%.4g", "%.17G", "%.1g",
 		"%12.3f", "%-12.3f|", "%012.3f", "%+.2e", "% .2e", "%+012.4f", "%- 10.1f|", "%-012.2f|",
 		"%+.3g", "% 08.2f", "%3.1f",
+		"%x", "%X", "%.3x", "%.0X", "%.20x", "%+20.5x", "%-15x|", "%015.2x",
 	}
 	for _, v := range values {
 		x := NewFromFloat64(v)
@@ -57,10 +58,13 @@ func TestFormatterVerbs(t *testing.T) {
 		{"%.20e", X80One.Div(Int64ToFloatX80(3)), "3.33333333333333333342e-01"},
 		{"%b", X80One, "9223372036854775808p-63"},
 		{"%v", []X80{X80One, X80MinusOne}, "[1 -1]"},
+		{"%x", X80Pi, "0x1.921fb54442d1846ap+01"},
+		{"%.3X", X80Pi.Neg(), "-0X1.922P+01"},
+		{"%x", NewFromBits(0, 1), "0x1p-16445"},
 		// unsupported verbs report the value like fmt does for float64
 		{"%d", X80One, "%!d(float.X80=1)"},
 		{"%s", X80One, "%!s(float.X80=1)"},
-		{"%x", X80One, "%!x(float.X80=1)"},
+		{"%q", X80One, "%!q(float.X80=1)"},
 	} {
 		if got := fmt.Sprintf(c.format, c.arg); got != c.want {
 			t.Errorf("Sprintf(%q, %v) = %q, want %q", c.format, c.arg, got, c.want)
@@ -190,6 +194,77 @@ func TestUncertain(t *testing.T) {
 	} {
 		if got := uncertain(c.d); got != c.want {
 			t.Errorf("uncertain(%s, trunc=%v) = %v, want %v", c.d.d[:c.d.nd], c.d.trunc, got, c.want)
+		}
+	}
+}
+
+// TestTextHex compares the 'x' and 'X' formats with math/big, which uses
+// the same layout and rounding, and checks that Parse reads them back.
+func TestTextHex(t *testing.T) {
+	values := append(shortestTestValues(2000), X80Zero, X80Zero.Neg())
+	r := rand.New(rand.NewPCG(19, 20))
+	for range 500 { // few significant bits, to exercise the shortest form
+		values = append(values, packFloatX80(r.IntN(2) == 0, 1+r.IntN(0x7FFE), (r.Uint64()|1<<63)&^(1<<r.IntN(64)-1)))
+	}
+	for _, a := range values {
+		b := toBig(a)
+		for _, prec := range []int{-1, 0, 1, 2, 7, 15, 16, 20} {
+			want := b.Text('x', prec)
+			if got := a.Text('x', prec); got != want {
+				t.Fatalf("%s.Text('x', %d) = %q, want %q", a.Internal(), prec, got, want)
+			}
+			if got := a.Text('X', prec); got != strings.ToUpper(want) {
+				t.Fatalf("%s.Text('X', %d) = %q, want %q", a.Internal(), prec, got, strings.ToUpper(want))
+			}
+		}
+		if z, err := Parse(a.Text('x', -1)); err != nil || z != a.canonical() {
+			t.Fatalf("Parse(%q) = %s, %v; want %s", a.Text('x', -1), z.Internal(), err, a.Internal())
+		}
+	}
+	for _, c := range []struct {
+		a    X80
+		prec int
+		want string
+	}{
+		{X80InfPos, -1, "+Inf"},
+		{X80InfNeg, 3, "-Inf"},
+		{X80NaN, -1, "NaN"},
+		{X80Zero, 2, "0x0.00p+00"},
+		{packFloatX80(false, 0x7FFE, ^uint64(0)), 3, "0x1.000p+16384"},    // rounds up past the largest exponent
+		{packFloatX80(false, 0x3FFF, 0x8400000000000000), 1, "0x1.0p+00"}, // tie, to the even digit 0
+		{packFloatX80(false, 0x3FFF, 0x8C00000000000000), 1, "0x1.2p+00"}, // tie, to the even digit 2
+		{packFloatX80(false, 0x3FFF, 0xC000000000000000), 0, "0x1p+01"},   // 1.5: tie, carrying to 2
+	} {
+		if got := c.a.Text('x', c.prec); got != c.want {
+			t.Errorf("%s.Text('x', %d) = %q, want %q", c.a.Internal(), c.prec, got, c.want)
+		}
+	}
+}
+
+// TestTextBinary checks the 'b' format, which prints the significand as an
+// integer: like math/big for normal values, and unnormalized for subnormal
+// values, like strconv.
+func TestTextBinary(t *testing.T) {
+	for _, a := range shortestTestValues(500) {
+		if a.exp() == 0 {
+			continue
+		}
+		if got, want := a.Text('b', 0), toBig(a).Text('b', 0); got != want {
+			t.Fatalf("%s.Text('b', 0) = %q, want %q", a.Internal(), got, want)
+		}
+	}
+	for _, c := range []struct {
+		a    X80
+		want string
+	}{
+		{X80One, "9223372036854775808p-63"},
+		{X80MinusOne.Scale(100), "-9223372036854775808p+37"},
+		{packFloatX80(false, 0, 1), "1p-16445"},
+		{packFloatX80(true, 0, 0), "-0p-16445"},
+		{X80InfPos, "+Inf"},
+	} {
+		if got := c.a.Text('b', 0); got != c.want {
+			t.Errorf("%s.Text('b', 0) = %q, want %q", c.a.Internal(), got, c.want)
 		}
 	}
 }

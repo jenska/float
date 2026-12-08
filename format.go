@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/bits"
+	"strconv"
 )
 
 // Text converts the extended floating-point number a to a string,
@@ -16,15 +18,18 @@ import (
 // 'E' (-d.ddddE±dd, a decimal exponent),
 // 'f' (-ddd.dddd, no exponent),
 // 'g' ('e' for large exponents, 'f' otherwise),
-// 'G' ('E' for large exponents, 'f' otherwise).
+// 'G' ('E' for large exponents, 'f' otherwise),
+// 'x' (-0x1.yyyyp±dd, a hexadecimal significand and a binary exponent),
+// 'X' (-0X1.YYYYP±dd, the same in upper case).
 //
 // The precision prec controls the number of digits (excluding the exponent)
-// printed by the 'e', 'E', 'f', 'g' and 'G' formats.
-// For 'e', 'E', 'f' it is the number of digits after the decimal point.
+// printed by the 'e', 'E', 'f', 'g', 'G', 'x' and 'X' formats.
+// For 'e', 'E', 'f', 'x' and 'X' it is the number of digits after the point.
 // For 'g' and 'G' it is the maximum number of significant digits (trailing
 // zeros are removed). The special precision -1 uses the smallest number of
 // digits necessary for Parse to return a exactly, as in strconv.FormatFloat;
-// 'g' then uses an exponent if it is less than -4 or at least 6.
+// 'g' then uses an exponent if it is less than -4 or at least 6.  The 'x'
+// and 'X' formats show subnormal values normalized, with a leading 1.
 func (a X80) Text(fmt byte, prec int) string {
 	return string(a.genericFtoa(make([]byte, 0, max(prec+4, 24)), fmt, prec))
 }
@@ -66,8 +71,11 @@ func (a X80) genericFtoa(dst []byte, fmt byte, prec int) []byte {
 	exp -= 0x3fff // -bias
 
 	// Pick off easy binary, hex formats.
-	if fmt == 'b' {
+	switch fmt {
+	case 'b':
 		return fmtB(dst, neg, mant, exp)
+	case 'x', 'X':
+		return fmtX(dst, prec, fmt, neg, mant, exp)
 	}
 
 	return bigFtoa(dst, prec, fmt, neg, mant, exp)
@@ -458,6 +466,83 @@ func fmtB(dst []byte, neg bool, mant uint64, exp int) []byte {
 	return dst
 }
 
+// %x: -0x1.yyyyyyyyp±dd or -0x0p+00 (y is a hex digit, d a decimal digit)
+//
+// The significand is shown with a leading 1, so subnormal values are
+// normalized, and rounded half to even to prec hex digits after the point;
+// a negative prec uses as few digits as represent it exactly. This is the
+// layout of strconv.FormatFloat and math/big.Float.Text.
+func fmtX(dst []byte, prec int, fmt byte, neg bool, mant uint64, exp int) []byte {
+	digits, p := "0123456789abcdef", byte('p')
+	if fmt == 'X' {
+		digits, p = "0123456789ABCDEF", 'P'
+	}
+	if neg {
+		dst = append(dst, '-')
+	}
+	dst = append(dst, '0', fmt)
+
+	if mant == 0 {
+		dst = append(dst, '0')
+		if prec > 0 {
+			dst = append(dst, '.')
+			for range prec {
+				dst = append(dst, '0')
+			}
+		}
+		return append(dst, p, '+', '0', '0')
+	}
+	if s := bits.LeadingZeros64(mant); s != 0 { // subnormal
+		mant, exp = mant<<s, exp-s
+	}
+
+	// the 63 fraction bits below the leading 1, as nd hex digits
+	nd := prec
+	if prec < 0 {
+		nd = (63 - bits.TrailingZeros64(mant) + 3) / 4
+	}
+	frac := mant << 1 // left-aligned
+	if nd < 16 {
+		// round to 1 + 4*nd bits, ties to even
+		shift := uint(63 - 4*nd)
+		keep, rest := mant>>shift, mant&(1<<shift-1)
+		if half := uint64(1) << (shift - 1); rest > half || rest == half && keep&1 != 0 {
+			keep++
+			if keep>>(64-shift) != 0 { // carried into a new leading bit
+				keep >>= 1
+				exp++
+			}
+		}
+		frac = keep << (shift + 1) // drop the leading 1, left-align
+	}
+
+	dst = append(dst, '1')
+	if nd > 0 {
+		dst = append(dst, '.')
+		for i := range nd {
+			if i < 16 {
+				dst = append(dst, digits[frac>>60])
+				frac <<= 4
+			} else {
+				dst = append(dst, '0')
+			}
+		}
+	}
+
+	// p±dd, with at least two exponent digits
+	dst = append(dst, p)
+	if exp < 0 {
+		dst = append(dst, '-')
+		exp = -exp
+	} else {
+		dst = append(dst, '+')
+	}
+	if exp < 10 {
+		dst = append(dst, '0')
+	}
+	return strconv.AppendInt(dst, int64(exp), 10)
+}
+
 // Internal returns the internal represantion of the 80bit float value in hex format.
 func (a X80) Internal() string {
 	return fmt.Sprintf("%04X%016X", a.high, a.low)
@@ -470,31 +555,32 @@ func (a X80) String() string {
 }
 
 // Format implements fmt.Formatter, so that X80 values work with the
-// floating-point verbs of the fmt package: 'b', 'e', 'E', 'f', 'F', 'g', 'G'
-// and 'v', which is 'g'. The precision is as in Text; the default is 6
-// for 'e', 'E', 'f' and 'F', and the fewest digits that read back as the
-// same value for 'g', 'G' and 'v', as in String. The width and the '+', ' ', '-' and '0' flags
+// floating-point verbs of the fmt package: 'b', 'e', 'E', 'f', 'F', 'g', 'G',
+// 'x', 'X' and 'v', which is 'g'. The precision is as in Text; the default
+// is 6 for 'e', 'E', 'f' and 'F', and the fewest digits that represent the
+// value for 'g', 'G', 'v', 'x' and 'X', as in String. The width and the '+', ' ', '-' and '0' flags
 // behave as for float64: '0' pads with zeros after the sign, except for
 // infinities and NaNs, which are padded with spaces.
 func (a X80) Format(s fmt.State, verb rune) {
 	prec, hasPrec := s.Precision()
 	switch verb {
-	case 'b', 'e', 'E', 'f':
 	case 'F':
 		verb = 'f'
 	case 'v':
 		verb = 'g'
-		fallthrough
-	case 'g', 'G':
+	}
+	switch verb {
+	case 'b', 'e', 'E', 'f':
+		if !hasPrec {
+			prec = 6
+		}
+	case 'g', 'G', 'x', 'X':
 		if !hasPrec {
 			prec = -1
 		}
 	default:
 		fmt.Fprintf(s, "%%!%c(float.X80=%s)", verb, a.String())
 		return
-	}
-	if !hasPrec && verb != 'g' && verb != 'G' {
-		prec = 6
 	}
 
 	var buf [64]byte

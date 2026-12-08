@@ -21,7 +21,7 @@ go get github.com/jenska/float@v1.3.0
 - **Transcendental Functions**: Exponentials, logarithms, trigonometric, inverse trigonometric and hyperbolic functions, correctly rounded in practice
 - **Type Conversions**: To/from int8, int16, int32, int64, float32, float64 (also as raw bit patterns) and decimal strings
 - **Motorola 68881/68882 Support**: Every arithmetic operation of the FPU's instruction set, unnormal operands, the 96-bit memory format, constant ROM values and a configurable default NaN, as a basis for FPU emulators
-- **String Formatting**: `'b'`, `'e'`, `'E'`, `'f'`, `'g'`, `'G'` formats with `Text` and `fmt.Printf`, shortest round-trip output with `String`, and a raw hexadecimal dump (`Internal`)
+- **String Formatting**: `'b'`, `'e'`, `'E'`, `'f'`, `'g'`, `'G'`, `'x'`, `'X'` formats with `Text` and `fmt.Printf`, shortest round-trip output with `String`, and a raw hexadecimal dump (`Internal`)
 - **Encoding**: `encoding.TextMarshaler`/`TextUnmarshaler`, so X80 values round-trip exactly through JSON as strings such as `"0.1"`
 - **Exception Handling**: IEEE 754 exception flags with customizable handlers
 - **High Performance**: Optimized bit-level operations
