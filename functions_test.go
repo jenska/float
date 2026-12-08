@@ -545,8 +545,12 @@ func TestTranscendentalEnvironment(t *testing.T) {
 	calls := 0
 	SetExceptionHandler(func(int) { calls++ })
 	defer SetExceptionHandler(nil)
-	x := NewFromFloat64(0.3) // inside every domain, no exact result
+	x := NewFromFloat64(0.3) // inside every domain but Acosh's, no exact result
 	for _, tf := range transcendentals {
+		x := x
+		if tf.name == "Acosh" { // defined for x >= 1
+			x = x.Add(X80One)
+		}
 		ClearExceptions()
 		calls = 0
 		tf.f(pkgEnv(), x)

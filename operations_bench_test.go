@@ -134,9 +134,19 @@ func BenchmarkTranscendental(b *testing.B) {
 		{"Cosh", uniform(27, -20, 20), X80.Cosh},
 		{"Tanh", uniform(28, -5, 5), X80.Tanh},
 		{"Atanh", uniform(29, -1, 1), X80.Atanh},
+		{"Asinh", uniform(31, -20, 20), X80.Asinh},
+		{"Acosh", uniform(32, 1, 20), X80.Acosh},
+		{"Cbrt", uniform(33, -1000, 1000), X80.Cbrt},
 	} {
 		b.Run(c.name, func(b *testing.B) { benchUnary(b, c.xs, c.f) })
 	}
+	b.Run("Pow", func(b *testing.B) { benchBinary(b, uniform(34, 0, 100), uniform(35, -20, 20), X80.Pow) })
+	b.Run("Pow/integer", func(b *testing.B) {
+		ys := operands(36, func(r *rand.Rand) X80 { return NewFromFloat64(float64(r.IntN(41) - 20)) })
+		benchBinary(b, uniform(37, -100, 100), ys, X80.Pow)
+	})
+	b.Run("Atan2", func(b *testing.B) { benchBinary(b, uniform(38, -10, 10), uniform(39, -10, 10), X80.Atan2) })
+	b.Run("Hypot", func(b *testing.B) { benchBinary(b, spread(40, 10), spread(41, 10), X80.Hypot) })
 	b.Run("Sincos/medium", func(b *testing.B) {
 		xs := uniform(30, -1000, 1000)
 		b.ReportAllocs()

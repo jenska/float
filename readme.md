@@ -18,7 +18,7 @@ go get github.com/jenska/float@v1.3.0
 
 - **Full IEEE 754 Compliance**: Correctly rounded basic operations in all four rounding modes and at 32/64/80-bit rounding precision
 - **Complete Arithmetic Operations**: Add, Sub, Mul, Div, Rem, Mod, Sqrt, Scale and more
-- **Transcendental Functions**: Exponentials, logarithms, trigonometric, inverse trigonometric and hyperbolic functions, correctly rounded in practice
+- **Elementary Functions**: Exponentials, logarithms, powers, roots, trigonometric, inverse trigonometric, hyperbolic and inverse hyperbolic functions, correctly rounded in practice, with exact results such as `Pow(2, 10)` or `Hypot(3, 4)` returned exactly
 - **Type Conversions**: To/from int8, int16, int32, int64, float32, float64 (also as raw bit patterns) and decimal strings
 - **Motorola 68881/68882 Support**: Every arithmetic operation of the FPU's instruction set, unnormal operands, the 96-bit memory format, constant ROM values and a configurable default NaN, as a basis for FPU emulators
 - **String Formatting**: `'b'`, `'e'`, `'E'`, `'f'`, `'g'`, `'G'`, `'x'`, `'X'` formats with `Text` and `fmt.Printf`, shortest round-trip output with `String`, and a raw hexadecimal dump (`Internal`)
@@ -73,12 +73,19 @@ separate `Env`s share no state. The zero `Env` rounds to nearest even at
 |---|---|---|---|
 | `Exp`, `Exp2`, `Exp10`, `Expm1` | FETOX, FTWOTOX, FTENTOX, FETOXM1 | `Sin`, `Cos`, `Tan`, `Sincos` | FSIN, FCOS, FTAN, FSINCOS |
 | `Ln`, `Log2`, `Log10`, `Log1p` | FLOGN, FLOG2, FLOG10, FLOGNP1 | `Asin`, `Acos`, `Atan` | FASIN, FACOS, FATAN |
-| `Sinh`, `Cosh`, `Tanh`, `Atanh` | FSINH, FCOSH, FTANH, FATANH | | |
+| `Sinh`, `Cosh`, `Tanh`, `Atanh` | FSINH, FCOSH, FTANH, FATANH | `Atan2` | |
+| `Asinh`, `Acosh` | | `Pow`, `Hypot`, `Cbrt` | |
+
+The receiver of `Atan2` is y: `y.Atan2(x)` is the angle of the point (x, y).
+`Pow`, `Atan2` and `Hypot` follow the special cases of IEEE 754 and C99
+Annex F, for example `Pow(-8, 1/3)` is NaN and `Pow(NaN, 0)` is 1.
 
 ### Comparison and Classification
 
-- `Eq`, `Lt`, `Le`, `Gt`, `Ge` (invalid exception on NaN) and the `...Quiet` variants (invalid only on signaling NaN), `EqSignaling`
-- `IsNaN`, `IsSignalingNaN`, `IsInf`, `IsZero`, `IsSubnormal`, `Signbit`
+- `Eq`, `Lt`, `Le`, `Gt`, `Ge` (invalid exception on NaN) and the `...Quiet` variants (invalid only on signaling NaN), `EqSignaling`, `Unordered`
+- `Cmp` orders values like `cmp.Compare` (NaNs first, -0 equal to +0) without raising exceptions, for `slices.SortFunc(s, X80.Cmp)`
+- `Min`, `Max` (NaNs propagate, -0 < +0, like Go's `min` and `max`), `NextAfter`, `Copysign`
+- `IsNaN`, `IsSignalingNaN`, `IsInf`, `IsZero`, `IsSubnormal`, `IsInteger`, `Signbit`
 - `Normalize` returns the canonical encoding of unnormals and pseudo-denormals
 
 ### Conversions
@@ -114,19 +121,19 @@ Add, Sub, Mul, Div, Rem, Mod, Sqrt, Scale, the conversions, `Pow10`, `Parse`
 and `Constant.Value` are correctly rounded; this is checked against `math/big`
 on hundreds of thousands of random operands.
 
-The transcendental functions are evaluated with a 128-bit significand and
-rounded once, in the current rounding mode and precision. Their evaluation
-error is below 2^-110, so results are correctly rounded except in
-astronomically rare cases: measured against 400-bit references on 54,000
-random arguments over the whole domains, no result was off by more than
-0.5 ULP. The trigonometric argument reduction is exact enough for every X80
+The transcendental functions, `Pow`, `Atan2`, `Hypot` and `Cbrt` are
+evaluated with a 128-bit significand and rounded once, in the current
+rounding mode and precision. Their evaluation error is below 2^-110, so
+results are correctly rounded except in astronomically rare cases: measured
+against 400-bit references on 69,000 random arguments over the whole
+domains, no result was off by more than 0.5 ULP. The trigonometric argument reduction is exact enough for every X80
 value, including arguments like 10^4000.
 
 ### Performance Characteristics
 - Arithmetic operations are optimized for speed while maintaining accuracy
 - Series expansions are tuned for convergence speed vs precision trade-offs
 - Memory layout is optimized for 64-bit architectures
-- Arithmetic, conversions and transcendental functions do not allocate
+- Arithmetic, conversions and transcendental functions do not allocate; `Pow`, `Hypot` and `Cbrt` use `math/big` only to confirm results within 2^-100 of a rounding boundary, such as exact ones
 - Trigonometric argument reduction multiplies by a precomputed table of 2/π (generated with `go generate`)
 - `Parse` and `Pow10` fall back to exact `math/big` arithmetic only for inputs within 2^-44 ULP of a rounding boundary, or with more than 38 significant digits
 
@@ -302,7 +309,7 @@ figure.
 
 Test categories:
 - **Differential tests** (`reference_test.go`, `functions_test.go`): arithmetic, comparisons, conversions, `Parse`, `Pow10` and formatting compared with exact `math/big` results on hundreds of thousands of random operands, in all rounding modes and precisions
-- **Accuracy tests** (`transcendental_test.go`): every transcendental function compared with 400-bit references over its whole domain
+- **Accuracy tests** (`transcendental_test.go`, `elementary_test.go`): every transcendental function, `Pow`, `Atan2`, `Hypot` and `Cbrt` compared with 400-bit references over the whole domain, in all rounding modes; exact results of `Pow`, `Hypot` and `Cbrt` checked to be exact without exceptions
 - **Edge cases**: NaN propagation, infinities, signed zeros, subnormals, unnormals, overflow and underflow, and the exception flags each operation raises
 - **Unit tests**: per-operation tables in `operations_test.go`, `conversions_test.go` and `comparisons_test.go`
 

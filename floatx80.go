@@ -328,6 +328,20 @@ func (a X80) Neg() X80 {
 	return a
 }
 
+// Copysign returns a with the sign bit of b. Like the IEEE 754 copySign
+// operation it only changes the sign bit: NaNs are not quieted and no
+// exception is raised.
+func (a X80) Copysign(b X80) X80 {
+	a.high = a.high&0x7FFF | b.high&0x8000
+	return a
+}
+
+// IsInteger reports whether a is a finite integer, including ±0.
+func (a X80) IsInteger() bool {
+	a = a.canonical()
+	return a.exp() != 0x7FFF && isInteger(a)
+}
+
 // Returns the fraction bits
 func (a X80) frac() uint64 {
 	return a.low

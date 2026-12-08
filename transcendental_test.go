@@ -265,6 +265,31 @@ var transcendentals = []transcendental{
 	}, func(r *rand.Rand) X80 {
 		return pick(r, func() X80 { return below(r, 1, false) }, func() X80 { return logUniform(r, -80, 0, false) })
 	}, 0.501},
+	{"Asinh", (*Env).Asinh, func(x *big.Float) *big.Float {
+		ax := rf().Abs(x)
+		z := refLn(rf().Add(ax, rf().Sqrt(rf().Add(rf().Mul(ax, ax), rInt(1)))))
+		if x.Sign() < 0 {
+			z.Neg(z)
+		}
+		return z
+	}, func(r *rand.Rand) X80 {
+		return pick(r, func() X80 { return below(r, 100, false) }, func() X80 { return logUniform(r, -80, 16383, false) })
+	}, 0.501},
+	{"Acosh", (*Env).Acosh, func(x *big.Float) *big.Float {
+		return refLn(rf().Add(x, rf().Sqrt(rf().Mul(rf().Sub(x, rInt(1)), rf().Add(x, rInt(1))))))
+	}, func(r *rand.Rand) X80 {
+		return pick(r, func() X80 { return logUniform(r, 0, 16383, true) },
+			func() X80 { return X80One.Add(logUniform(r, -70, -1, true)) })
+	}, 0.501},
+	{"Cbrt", (*Env).Cbrt, func(x *big.Float) *big.Float {
+		z := refExp(rf().Quo(refLn(rf().Abs(x)), rInt(3)))
+		if x.Sign() < 0 {
+			z.Neg(z)
+		}
+		return z
+	}, func(r *rand.Rand) X80 {
+		return pick(r, func() X80 { return below(r, 100, false) }, func() X80 { return logUniform(r, -16440, 16383, false) })
+	}, 0.501},
 }
 
 func TestTranscendentalAccuracy(t *testing.T) {
@@ -353,6 +378,7 @@ func TestTranscendentalDirectedShortcuts(t *testing.T) {
 		{"Sinh", (*Env).Sinh, tiny, tiny, true},
 		{"Tanh", (*Env).Tanh, tiny.Neg(), tiny.Neg(), false},
 		{"Atanh", (*Env).Atanh, tiny, tiny, true},
+		{"Asinh", (*Env).Asinh, tiny.Neg(), tiny.Neg(), false},
 		{"Cos", (*Env).Cos, tiny, X80One, false},
 		{"Cosh", (*Env).Cosh, tiny.Neg(), X80One, true},
 		{"Tanh", (*Env).Tanh, Int64ToFloatX80(40), X80One, false},

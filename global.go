@@ -194,3 +194,33 @@ func (a X80) Sincos() (sin, cos X80) { return pkgEnv().Sincos(a) }
 
 // Tan is [Env.Tan] with the package-level environment.
 func (a X80) Tan() X80 { return pkgEnv().Tan(a) }
+
+// Pow is [Env.Pow] with the package-level environment.
+func (a X80) Pow(b X80) X80 { return pkgEnv().Pow(a, b) }
+
+// Atan2 is [Env.Atan2] with the package-level environment; a is y.
+func (a X80) Atan2(x X80) X80 { return pkgEnv().Atan2(a, x) }
+
+// Hypot is [Env.Hypot] with the package-level environment.
+func (a X80) Hypot(b X80) X80 { return pkgEnv().Hypot(a, b) }
+
+// Cbrt is [Env.Cbrt] with the package-level environment.
+func (a X80) Cbrt() X80 { return pkgEnv().Cbrt(a) }
+
+// Asinh is [Env.Asinh] with the package-level environment.
+func (a X80) Asinh() X80 { return pkgEnv().Asinh(a) }
+
+// Acosh is [Env.Acosh] with the package-level environment.
+func (a X80) Acosh() X80 { return pkgEnv().Acosh(a) }
+
+// Unordered is [Env.Unordered] with the package-level environment.
+func (a X80) Unordered(b X80) bool { return pkgEnv().Unordered(a, b) }
+
+// Min is [Env.Min] with the package-level environment.
+func (a X80) Min(b X80) X80 { return pkgEnv().Min(a, b) }
+
+// Max is [Env.Max] with the package-level environment.
+func (a X80) Max(b X80) X80 { return pkgEnv().Max(a, b) }
+
+// NextAfter is [Env.NextAfter] with the package-level environment.
+func (a X80) NextAfter(b X80) X80 { return pkgEnv().NextAfter(a, b) }
