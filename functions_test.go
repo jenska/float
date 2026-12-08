@@ -522,7 +522,7 @@ func TestTranscendentalSpecials(t *testing.T) {
 	sNaN := NewFromBits(0x7FFF, 0x8000000000000123)
 	for _, tf := range transcendentals {
 		ClearExceptions()
-		if got := tf.f(sNaN); got != NewFromBits(0x7FFF, 0xC000000000000123) || GetExceptions() != ExceptionInvalid {
+		if got := tf.f(pkgEnv(), sNaN); got != NewFromBits(0x7FFF, 0xC000000000000123) || GetExceptions() != ExceptionInvalid {
 			t.Errorf("%s(sNaN) = %s exc %#x, want the quieted NaN with invalid", tf.name, got.Internal(), GetExceptions())
 		}
 	}
@@ -537,7 +537,7 @@ func TestTranscendentalEnvironment(t *testing.T) {
 	for _, tf := range transcendentals {
 		ClearExceptions()
 		calls = 0
-		tf.f(x)
+		tf.f(pkgEnv(), x)
 		if GetExceptions() != ExceptionInexact || calls != 1 {
 			t.Errorf("%s(%s) raised %#x with %d handler calls, want inexact once", tf.name, x, GetExceptions(), calls)
 		}
@@ -556,7 +556,7 @@ func TestTranscendentalEnvironment(t *testing.T) {
 	withEnv(RoundNearestEven, 32, func() {
 		for _, tf := range transcendentals {
 			x := x80Half
-			if got := tf.f(x); got.low&0xFFFFFFFFFF != 0 {
+			if got := tf.f(pkgEnv(), x); got.low&0xFFFFFFFFFF != 0 {
 				t.Errorf("%s with precision 32 = %s, not rounded to 24 bits", tf.name, got.Internal())
 			}
 		}

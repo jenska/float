@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- In the directed rounding modes, the transcendental functions now round correctly where the result is derived from the argument instead of being evaluated: `Sin`, `Tan`, `Atan`, `Asin`, `Sinh`, `Tanh`, `Atanh`, `Expm1` and `Log1p` of tiny arguments, `Cos` and `Cosh` of tiny arguments, `Tanh` for |x| >= 32 and `Expm1` for x <= -64. They returned the argument or ±1 unchanged, for example `Sin(2^-40)` = 2^-40 instead of the next value toward zero when rounding toward zero. Underflow is now raised only when the result is tiny
+
 ## [1.3.0] - 2026-10-10
 
 ### Added

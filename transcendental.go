@@ -104,27 +104,25 @@ func init() {
 	}
 }
 
-// approx returns z, an approximation of the function value, rounded to the
-// current RoundingPrecision, and raises the inexact exception once.
-func (e *Env) approx(z X80) X80 {
-	raised := 0
-	if e.RoundingPrecision != 80 {
-		q := e.quiet()
-		z = q.RoundToPrecision(z, e.RoundingPrecision)
-		raised = q.Exception
+// nudge returns the function value a+d, where the finite nonzero canonical a
+// is exact and d is a correction too small to matter in round-to-nearest:
+// |d| is far below half an ulp of a, at any precision.  It is used where
+// f(x) = a + d with only the direction of d known, such as sin(x) = x - x^3/6
+// for tiny x.  If away is set, d has the sign of a and |a+d| > |a|;
+// otherwise |a+d| < |a|.  The result is rounded with the current rounding
+// mode and precision, so the directed modes round to the neighbour of a
+// where required, and the inexact exception and, if the result is tiny,
+// underflow are raised.
+func (e *Env) nudge(a X80, away bool) X80 {
+	w := wideFromX80(a)
+	zExp := w.exp + 0x3FFF
+	if away {
+		// |a| followed by a sticky bit
+		return e.roundAndPackFloatX80(e.RoundingPrecision, w.neg, zExp, w.hi, 1)
 	}
-	e.Raise(raised | ExceptionInexact)
-	return z
-}
-
-// approxTiny returns a as the value of a function f with f(x) ~ x for tiny
-// x, raising the inexact exception, and underflow if a is subnormal.
-func (e *Env) approxTiny(a X80) X80 {
-	if a.exp() == 0 {
-		e.Raise(ExceptionUnderflow | ExceptionInexact)
-		return a
-	}
-	return e.approx(a)
+	// |a| minus one unit in the 128th bit; renormalized if a is a power of 2
+	hi, lo := sub128(w.hi, 0, 0, 1)
+	return e.normalizeRoundAndPackFloatX80(e.RoundingPrecision, w.neg, zExp, hi, lo)
 }
 
 // isInteger reports whether the finite canonical value a is an integer.
@@ -253,7 +251,7 @@ func (e *Env) Log1p(a X80) X80 {
 	case aExp == 0x7FFF || aSig == 0:
 		return a
 	case aExp < 0x3FFF-64: // ln(1+x) = x - x^2/2 + ... rounds to x
-		return e.approxTiny(a)
+		return e.nudge(a, aSign) // x - x^2/2 is below x
 	}
 	// 1+x is exact in the wide format for |x| >= 2^-64, and ln(m) for m near
 	// 1 is computed without cancellation
@@ -362,11 +360,11 @@ func (e *Env) Expm1(a X80) X80 {
 	case aExp == 0x7FFF || aSig == 0:
 		return a
 	case aExp < 0x3FFF-64: // e^x - 1 = x + x^2/2 + ... rounds to x
-		return e.approxTiny(a)
+		return e.nudge(a, !aSign) // x + x^2/2 is above x
 	case aExp >= 0x3FFF+6 && !aSign: // x >= 64: e^x - 1 rounds to e^x
 		return e.Exp(a)
 	case aExp >= 0x3FFF+6: // x <= -64: e^x - 1 rounds to -1
-		return e.approx(X80MinusOne)
+		return e.nudge(X80MinusOne, false) // above -1
 	}
 	return expm1W(wideFromX80(a)).round(e)
 }
@@ -384,7 +382,7 @@ func (e *Env) Sinh(a X80) X80 {
 	case aExp == 0x7FFF || aSig == 0:
 		return a
 	case aExp < 0x3FFF-32: // sinh(x) = x + x^3/6 + ... rounds to x
-		return e.approxTiny(a)
+		return e.nudge(a, true)
 	}
 	x := wideFromX80(a)
 	var z wide
@@ -414,7 +412,7 @@ func (e *Env) Cosh(a X80) X80 {
 	case aSig == 0:
 		return X80One
 	case aExp < 0x3FFF-32: // cosh(x) = 1 + x^2/2 + ... rounds to 1
-		return e.approx(X80One)
+		return e.nudge(X80One, true)
 	case aExp >= 0x3FFF+14: // overflows
 		return wOne.scale(0x10000).round(e)
 	}
@@ -443,9 +441,9 @@ func (e *Env) Tanh(a X80) X80 {
 	case aSig == 0:
 		return a
 	case aExp < 0x3FFF-32: // tanh(x) = x - x^3/3 + ... rounds to x
-		return e.approxTiny(a)
+		return e.nudge(a, false)
 	case aExp >= 0x3FFF+5: // |x| >= 32: tanh(x) rounds to ±1
-		return e.approx(one)
+		return e.nudge(one, false)
 	}
 	// tanh(x) = t/(t+2) with t = e^(2|x|) - 1
 	t := expm1W(wideFromX80(a).abs().scale(1))
@@ -472,7 +470,7 @@ func (e *Env) Atanh(a X80) X80 {
 	case aSig == 0:
 		return a
 	case aExp < 0x3FFF-32: // atanh(x) = x + x^3/3 + ... rounds to x
-		return e.approxTiny(a)
+		return e.nudge(a, true)
 	}
 	// atanh(x) = ln((1+x)/(1-x))/2, with 1±x exact in the wide format
 	x := wideFromX80(a).abs()
@@ -511,7 +509,7 @@ func (e *Env) Atan(a X80) X80 {
 	case aSig == 0:
 		return a
 	case aExp < 0x3FFF-32: // atan(x) = x - x^3/3 + ... rounds to x
-		return e.approxTiny(a)
+		return e.nudge(a, false)
 	}
 	z := wHalfPi
 	if aExp != 0x7FFF {
@@ -536,7 +534,7 @@ func (e *Env) Asin(a X80) X80 {
 	case aSig == 0:
 		return a
 	case aExp < 0x3FFF-32: // asin(x) = x + x^3/6 + ... rounds to x
-		return e.approxTiny(a)
+		return e.nudge(a, true)
 	}
 	z := wHalfPi
 	if !isAbsOne(a) {
@@ -708,7 +706,7 @@ func (e *Env) Sin(a X80) X80 {
 	case a.frac() == 0:
 		return a
 	case a.exp() < 0x3FFF-32: // sin(x) = x - x^3/6 + ... rounds to x
-		return e.approxTiny(a)
+		return e.nudge(a, false)
 	}
 	n, r := trigReduce(a)
 	return sinCosSelect(n, r).round(e)
@@ -726,7 +724,7 @@ func (e *Env) Cos(a X80) X80 {
 	case a.frac() == 0:
 		return X80One
 	case a.exp() < 0x3FFF-32: // cos(x) = 1 - x^2/2 + ... rounds to 1
-		return e.approx(X80One)
+		return e.nudge(X80One, false)
 	}
 	n, r := trigReduce(a)
 	return sinCosSelect(n+1, r).round(e) // cos(x) = sin(x + pi/2)
@@ -739,16 +737,17 @@ func (e *Env) Sincos(a X80) (sin, cos X80) {
 	if z, done := e.trigSpecial(a); done {
 		return z, z
 	}
-	switch {
-	case a.frac() == 0:
+	if a.frac() == 0 {
 		return a, X80One
-	case a.exp() < 0x3FFF-32:
-		return e.approxTiny(a), X80One
 	}
-	s, c := sinCosQuadrant(a)
 	// both results are inexact; report the exceptions once
 	q := e.quiet()
-	sin, cos = s.round(&q), c.round(&q)
+	if a.exp() < 0x3FFF-32 { // as in Sin and Cos
+		sin, cos = q.nudge(a, false), q.nudge(X80One, false)
+	} else {
+		s, c := sinCosQuadrant(a)
+		sin, cos = s.round(&q), c.round(&q)
+	}
 	e.Raise(q.Exception)
 	return sin, cos
 }
@@ -765,7 +764,7 @@ func (e *Env) Tan(a X80) X80 {
 	case a.frac() == 0:
 		return a
 	case a.exp() < 0x3FFF-32: // tan(x) = x + x^3/3 + ... rounds to x
-		return e.approxTiny(a)
+		return e.nudge(a, true)
 	}
 	n, r := trigReduce(a)
 	s, c := sinCosW(r)

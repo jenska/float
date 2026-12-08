@@ -161,7 +161,7 @@ func ulpErr(got X80, want *big.Float) float64 {
 
 type transcendental struct {
 	name string
-	f    func(X80) X80
+	f    func(*Env, X80) X80
 	ref  func(*big.Float) *big.Float
 	gen  func(r *rand.Rand) X80
 	tol  float64 // maximum error in ulps
@@ -192,78 +192,78 @@ func below(r *rand.Rand, limit float64, positive bool) X80 {
 func pick(r *rand.Rand, gens ...func() X80) X80 { return gens[r.IntN(len(gens))]() }
 
 var transcendentals = []transcendental{
-	{"Exp", X80.Exp, refExp, func(r *rand.Rand) X80 {
+	{"Exp", (*Env).Exp, refExp, func(r *rand.Rand) X80 {
 		return pick(r, func() X80 { return below(r, 11355, false) }, func() X80 { return logUniform(r, -70, 4, false) })
 	}, 0.501},
-	{"Exp2", X80.Exp2, func(x *big.Float) *big.Float { return refExp(rf().Mul(x, refLn2)) }, func(r *rand.Rand) X80 {
+	{"Exp2", (*Env).Exp2, func(x *big.Float) *big.Float { return refExp(rf().Mul(x, refLn2)) }, func(r *rand.Rand) X80 {
 		return pick(r, func() X80 { return below(r, 16383, false) }, func() X80 { return logUniform(r, -70, 4, false) })
 	}, 0.501},
-	{"Exp10", X80.Exp10, func(x *big.Float) *big.Float { return refExp(rf().Mul(x, refLn10)) }, func(r *rand.Rand) X80 {
+	{"Exp10", (*Env).Exp10, func(x *big.Float) *big.Float { return refExp(rf().Mul(x, refLn10)) }, func(r *rand.Rand) X80 {
 		return pick(r, func() X80 { return below(r, 4931, false) }, func() X80 { return logUniform(r, -70, 4, false) })
 	}, 0.501},
-	{"Expm1", X80.Expm1, func(x *big.Float) *big.Float { return rf().Sub(refExp(x), rInt(1)) }, func(r *rand.Rand) X80 {
-		return pick(r, func() X80 { return below(r, 70, false) }, func() X80 { return logUniform(r, -70, 2, false) })
+	{"Expm1", (*Env).Expm1, func(x *big.Float) *big.Float { return rf().Sub(refExp(x), rInt(1)) }, func(r *rand.Rand) X80 {
+		return pick(r, func() X80 { return below(r, 70, false) }, func() X80 { return logUniform(r, -90, 2, false) })
 	}, 0.501},
-	{"Ln", X80.Ln, refLn, func(r *rand.Rand) X80 {
+	{"Ln", (*Env).Ln, refLn, func(r *rand.Rand) X80 {
 		return pick(r, func() X80 { return logUniform(r, -16440, 16383, true) },
 			func() X80 { return X80One.Add(logUniform(r, -70, -1, false)) })
 	}, 0.501},
-	{"Log2", X80.Log2, func(x *big.Float) *big.Float { return rf().Quo(refLn(x), refLn2) }, func(r *rand.Rand) X80 {
+	{"Log2", (*Env).Log2, func(x *big.Float) *big.Float { return rf().Quo(refLn(x), refLn2) }, func(r *rand.Rand) X80 {
 		return pick(r, func() X80 { return logUniform(r, -16440, 16383, true) },
 			func() X80 { return X80One.Add(logUniform(r, -70, -1, false)) })
 	}, 0.501},
-	{"Log10", X80.Log10, func(x *big.Float) *big.Float { return rf().Quo(refLn(x), refLn10) }, func(r *rand.Rand) X80 {
+	{"Log10", (*Env).Log10, func(x *big.Float) *big.Float { return rf().Quo(refLn(x), refLn10) }, func(r *rand.Rand) X80 {
 		return pick(r, func() X80 { return logUniform(r, -16440, 16383, true) },
 			func() X80 { return X80One.Add(logUniform(r, -70, -1, false)) })
 	}, 0.501},
-	{"Log1p", X80.Log1p, func(x *big.Float) *big.Float { return refLn(rf().Add(x, rInt(1))) }, func(r *rand.Rand) X80 {
-		return pick(r, func() X80 { return logUniform(r, -70, 16383, true) },
-			func() X80 { return logUniform(r, -70, -1, false) })
+	{"Log1p", (*Env).Log1p, func(x *big.Float) *big.Float { return refLn(rf().Add(x, rInt(1))) }, func(r *rand.Rand) X80 {
+		return pick(r, func() X80 { return logUniform(r, -90, 16383, true) },
+			func() X80 { return logUniform(r, -90, -1, false) })
 	}, 0.501},
-	{"Sin", X80.Sin, func(x *big.Float) *big.Float { s, _ := refSinCos(x); return s }, func(r *rand.Rand) X80 {
-		return pick(r, func() X80 { return below(r, 100, false) }, func() X80 { return logUniform(r, -30, 16383, false) })
+	{"Sin", (*Env).Sin, func(x *big.Float) *big.Float { s, _ := refSinCos(x); return s }, func(r *rand.Rand) X80 {
+		return pick(r, func() X80 { return below(r, 100, false) }, func() X80 { return logUniform(r, -80, 16383, false) })
 	}, 0.501},
-	{"Cos", X80.Cos, func(x *big.Float) *big.Float { _, c := refSinCos(x); return c }, func(r *rand.Rand) X80 {
-		return pick(r, func() X80 { return below(r, 100, false) }, func() X80 { return logUniform(r, -30, 16383, false) })
+	{"Cos", (*Env).Cos, func(x *big.Float) *big.Float { _, c := refSinCos(x); return c }, func(r *rand.Rand) X80 {
+		return pick(r, func() X80 { return below(r, 100, false) }, func() X80 { return logUniform(r, -80, 16383, false) })
 	}, 0.501},
-	{"Tan", X80.Tan, func(x *big.Float) *big.Float { s, c := refSinCos(x); return s.Quo(s, c) }, func(r *rand.Rand) X80 {
-		return pick(r, func() X80 { return below(r, 100, false) }, func() X80 { return logUniform(r, -30, 16383, false) })
+	{"Tan", (*Env).Tan, func(x *big.Float) *big.Float { s, c := refSinCos(x); return s.Quo(s, c) }, func(r *rand.Rand) X80 {
+		return pick(r, func() X80 { return below(r, 100, false) }, func() X80 { return logUniform(r, -80, 16383, false) })
 	}, 0.501},
-	{"Atan", X80.Atan, refAtan, func(r *rand.Rand) X80 { return logUniform(r, -40, 200, false) }, 0.501},
-	{"Asin", X80.Asin, func(x *big.Float) *big.Float {
+	{"Atan", (*Env).Atan, refAtan, func(r *rand.Rand) X80 { return logUniform(r, -80, 200, false) }, 0.501},
+	{"Asin", (*Env).Asin, func(x *big.Float) *big.Float {
 		return refAtan(rf().Quo(x, rf().Sqrt(rf().Sub(rInt(1), rf().Mul(x, x)))))
 	}, func(r *rand.Rand) X80 {
-		return pick(r, func() X80 { return below(r, 1, false) }, func() X80 { return logUniform(r, -40, 0, false) })
+		return pick(r, func() X80 { return below(r, 1, false) }, func() X80 { return logUniform(r, -80, 0, false) })
 	}, 0.501},
-	{"Acos", X80.Acos, func(x *big.Float) *big.Float {
+	{"Acos", (*Env).Acos, func(x *big.Float) *big.Float {
 		asin := refAtan(rf().Quo(x, rf().Sqrt(rf().Sub(rInt(1), rf().Mul(x, x)))))
 		return rf().Sub(rf().Quo(refPi(refPrec), rInt(2)), asin)
 	}, func(r *rand.Rand) X80 {
-		return pick(r, func() X80 { return below(r, 1, false) }, func() X80 { return logUniform(r, -40, 0, false) })
+		return pick(r, func() X80 { return below(r, 1, false) }, func() X80 { return logUniform(r, -80, 0, false) })
 	}, 0.501},
-	{"Sinh", X80.Sinh, func(x *big.Float) *big.Float {
+	{"Sinh", (*Env).Sinh, func(x *big.Float) *big.Float {
 		e := refExp(x)
 		return e.Sub(e, rf().Quo(rInt(1), e)).Quo(e, rInt(2))
 	}, func(r *rand.Rand) X80 {
-		return pick(r, func() X80 { return below(r, 11355, false) }, func() X80 { return logUniform(r, -40, 6, false) })
+		return pick(r, func() X80 { return below(r, 11355, false) }, func() X80 { return logUniform(r, -80, 6, false) })
 	}, 0.501},
-	{"Cosh", X80.Cosh, func(x *big.Float) *big.Float {
+	{"Cosh", (*Env).Cosh, func(x *big.Float) *big.Float {
 		e := refExp(x)
 		return e.Add(e, rf().Quo(rInt(1), e)).Quo(e, rInt(2))
 	}, func(r *rand.Rand) X80 {
-		return pick(r, func() X80 { return below(r, 11355, false) }, func() X80 { return logUniform(r, -40, 6, false) })
+		return pick(r, func() X80 { return below(r, 11355, false) }, func() X80 { return logUniform(r, -80, 6, false) })
 	}, 0.501},
-	{"Tanh", X80.Tanh, func(x *big.Float) *big.Float {
+	{"Tanh", (*Env).Tanh, func(x *big.Float) *big.Float {
 		e := refExp(rf().Mul(x, rInt(2)))
 		return rf().Quo(rf().Sub(e, rInt(1)), rf().Add(e, rInt(1)))
 	}, func(r *rand.Rand) X80 {
-		return pick(r, func() X80 { return below(r, 40, false) }, func() X80 { return logUniform(r, -40, 6, false) })
+		return pick(r, func() X80 { return below(r, 40, false) }, func() X80 { return logUniform(r, -80, 6, false) })
 	}, 0.501},
-	{"Atanh", X80.Atanh, func(x *big.Float) *big.Float {
+	{"Atanh", (*Env).Atanh, func(x *big.Float) *big.Float {
 		l := refLn(rf().Quo(rf().Add(rInt(1), x), rf().Sub(rInt(1), x)))
 		return l.Quo(l, rInt(2))
 	}, func(r *rand.Rand) X80 {
-		return pick(r, func() X80 { return below(r, 1, false) }, func() X80 { return logUniform(r, -40, 0, false) })
+		return pick(r, func() X80 { return below(r, 1, false) }, func() X80 { return logUniform(r, -80, 0, false) })
 	}, 0.501},
 }
 
@@ -285,8 +285,21 @@ func TestTranscendentalAccuracy(t *testing.T) {
 				if !inNormalRange(want) {
 					continue
 				}
-				if e := ulpErr(tf.f(x), want); e > worst {
+				if e := ulpErr(tf.f(&Env{}, x), want); e > worst {
 					worst, worstX = e, x
+				}
+				// The directed modes have no tolerance: the evaluation error
+				// is far below an ulp, so the result is the reference rounded
+				// in that direction unless the exact value lies within about
+				// 2^-126 relative of an X80 value.
+				for _, mode := range []int{RoundToZero, RoundDown, RoundUp} {
+					w := new(big.Float).SetPrec(64).SetMode(bigModes[mode]).Set(want)
+					if !inNormalRange(w) {
+						continue
+					}
+					if got := tf.f(&Env{RoundingMode: mode}, x); toBig(got).Cmp(w) != 0 {
+						t.Errorf("mode %d: %s(%s) = %s, want %s", mode, tf.name, x.Internal(), got.Internal(), w.Text('p', 0))
+					}
 				}
 			}
 			t.Logf("max error %.3f ulp at %s", worst, worstX.Internal())
@@ -309,5 +322,66 @@ func TestTwoOverPiTable(t *testing.T) {
 	}
 	if diff := new(big.Int).Sub(want, got); diff.Sign() != 0 && diff.CmpAbs(big.NewInt(1)) > 0 {
 		t.Errorf("twoOverPi differs from 2/pi by %v units of the last word", diff)
+	}
+}
+
+// TestTranscendentalDirectedShortcuts checks the results that are not
+// evaluated but derived from the argument or from ±1, for tiny arguments and
+// saturated results: in the directed modes they must be the neighbour of the
+// shortcut value on the side of the exact result.
+func TestTranscendentalDirectedShortcuts(t *testing.T) {
+	tiny := packFloatX80(false, 0x3FFF-40, 1<<63) // 2^-40
+	below := func(a X80) X80 {                    // the X80 value next to a toward zero
+		if a.low == 1<<63 {
+			return packFloatX80(a.sign(), a.exp()-1, ^uint64(0))
+		}
+		return packFloatX80(a.sign(), a.exp(), a.low-1)
+	}
+	above := func(a X80) X80 { return packFloatX80(a.sign(), a.exp(), a.low+1) }
+	for _, c := range []struct {
+		name string
+		f    func(*Env, X80) X80
+		x    X80
+		want X80
+		away bool // |f(x)| > |want|
+	}{
+		{"Sin", (*Env).Sin, tiny, tiny, false},
+		{"Sin", (*Env).Sin, tiny.Neg(), tiny.Neg(), false},
+		{"Tan", (*Env).Tan, tiny, tiny, true},
+		{"Atan", (*Env).Atan, tiny, tiny, false},
+		{"Asin", (*Env).Asin, tiny.Neg(), tiny.Neg(), true},
+		{"Sinh", (*Env).Sinh, tiny, tiny, true},
+		{"Tanh", (*Env).Tanh, tiny.Neg(), tiny.Neg(), false},
+		{"Atanh", (*Env).Atanh, tiny, tiny, true},
+		{"Cos", (*Env).Cos, tiny, X80One, false},
+		{"Cosh", (*Env).Cosh, tiny.Neg(), X80One, true},
+		{"Tanh", (*Env).Tanh, Int64ToFloatX80(40), X80One, false},
+		{"Tanh", (*Env).Tanh, Int64ToFloatX80(-40), X80MinusOne, false},
+		{"Expm1", (*Env).Expm1, Int64ToFloatX80(-100), X80MinusOne, false},
+		{"Expm1", (*Env).Expm1, tiny.Scale(-30), tiny.Scale(-30), true},
+		{"Expm1", (*Env).Expm1, tiny.Scale(-30).Neg(), tiny.Scale(-30).Neg(), false},
+		{"Log1p", (*Env).Log1p, tiny.Scale(-30), tiny.Scale(-30), false},
+		{"Log1p", (*Env).Log1p, tiny.Scale(-30).Neg(), tiny.Scale(-30).Neg(), true},
+	} {
+		// the exact result lies strictly between c.want and its neighbour n
+		n := below(c.want)
+		if c.away {
+			n = above(c.want)
+		}
+		exactAbove := c.away != c.want.sign() // exact result > c.want
+		for _, mode := range []int{RoundNearestEven, RoundToZero, RoundDown, RoundUp} {
+			want := c.want
+			switch {
+			case mode == RoundToZero && !c.away,
+				mode == RoundUp && exactAbove,
+				mode == RoundDown && !exactAbove:
+				want = n
+			}
+			e := &Env{RoundingMode: mode}
+			if got := c.f(e, c.x); got != want || e.Exception != ExceptionInexact {
+				t.Errorf("mode %d: %s(%s) = %s exc %#x, want %s exc %#x",
+					mode, c.name, c.x.Internal(), got.Internal(), e.Exception, want.Internal(), ExceptionInexact)
+			}
+		}
 	}
 }
