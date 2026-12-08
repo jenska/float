@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `X80` implements `fmt.Formatter`: `fmt.Printf("%.3f", x)` and the verbs `b`, `e`, `E`, `f`, `F`, `g`, `G` and `v` work with widths, precisions and the `+`, ` `, `-` and `0` flags as for `float64`. Without a precision, `%v`, `%g` and `%G` print the shortest digits, like `String`
+- `X80` implements `encoding.TextMarshaler`, `encoding.TextAppender` and `encoding.TextUnmarshaler`, so it round-trips exactly through JSON and other text encodings as a string such as `"0.1"`, `"-Inf"` or `"NaN"`. `UnmarshalText` accepts everything `Parse` does, always rounds to nearest even at full precision and leaves the package-level exception flags alone. NaN signs and payloads are not kept
 
 ### Fixed
 - In the directed rounding modes, the transcendental functions now round correctly where the result is derived from the argument instead of being evaluated: `Sin`, `Tan`, `Atan`, `Asin`, `Sinh`, `Tanh`, `Atanh`, `Expm1` and `Log1p` of tiny arguments, `Cos` and `Cosh` of tiny arguments, `Tanh` for |x| >= 32 and `Expm1` for x <= -64. They returned the argument or ±1 unchanged, for example `Sin(2^-40)` = 2^-40 instead of the next value toward zero when rounding toward zero. Underflow is now raised only when the result is tiny
