@@ -332,14 +332,49 @@ func TestReferenceFormat(t *testing.T) {
 			fmt  byte
 			prec int
 		}{{'e', 18}, {'E', 5}, {'g', 21}, {'g', 6}, {'f', 3}} {
-			if c.fmt == 'f' && a.exp() > 0x3FFF+80 {
-				continue
-			}
 			if got, want := a.Format(c.fmt, c.prec), b.Text(c.fmt, c.prec); got != want {
 				t.Fatalf("Format(%s, %q, %d) = %s, want %s", a.Internal(), c.fmt, c.prec, got, want)
 			}
 		}
 	}
+}
+
+// TestReferenceFormatLong checks outputs with more digits than fit in the
+// fixed digit buffer: all integer digits of huge values, and long expansions
+// of tiny values, up to the exact expansion of the smallest subnormal.
+func TestReferenceFormatLong(t *testing.T) {
+	values := []X80{
+		packFloatX80(false, 0x7FFE, ^uint64(0)),             // largest finite
+		packFloatX80(true, 0x3FFF+2990, 0xD3C21BCECCEDA100), // about -1e900
+		packFloatX80(false, 0x3FFF-13300, 0xB8E3F0D2A4C51E73),
+		packFloatX80(false, 0, 1),            // smallest subnormal
+		packFloatX80(false, 0, 1<<63|0x1234), // pseudo-denormal
+	}
+	r := rand.New(rand.NewPCG(15, 16))
+	for range 20 {
+		values = append(values, randX80(r, 16000))
+	}
+	for _, a := range values {
+		b := toBig(a)
+		for _, c := range []struct {
+			fmt  byte
+			prec int
+		}{{'f', 0}, {'f', 40}, {'f', 16500}, {'e', 1000}, {'e', 12000}, {'g', 2500}, {'E', 900}} {
+			if got, want := a.Format(c.fmt, c.prec), b.Text(c.fmt, c.prec); got != want {
+				t.Errorf("Format(%s, %q, %d) differs from math/big at byte %d of %d",
+					a.Internal(), c.fmt, c.prec, firstDiff(got, want), len(want))
+			}
+		}
+	}
+}
+
+func firstDiff(a, b string) int {
+	for i := range min(len(a), len(b)) {
+		if a[i] != b[i] {
+			return i
+		}
+	}
+	return min(len(a), len(b))
 }
 
 func TestFormatSpecials(t *testing.T) {

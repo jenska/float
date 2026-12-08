@@ -1,6 +1,9 @@
 package float
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 // Format converts the extended floating-point number f to a string,
 // according to the format fmt. It rounds the result assuming that the
@@ -68,25 +71,56 @@ func (a X80) genericFtoa(dst []byte, fmt byte, prec int) []byte {
 	return bigFtoa(dst, prec, fmt, neg, mant, exp)
 }
 
-// decimalGuardDigits is the number of digits kept beyond those printed by the
-// 'e' and 'g' formats. Up to ~270 shift passes each truncate the value by less
-// than one unit in the last kept digit, which disturbs at most the last 3
-// guard digits; the printed digits are rounded wrongly only if the exact
-// digits following them are a run of more than 25 nines or zeros.
+// decimalGuardDigits is the number of digits kept beyond those printed. Up to
+// ~270 shift passes each truncate the value by less than one unit in the last
+// kept digit, which disturbs at most the last 3 guard digits; the printed
+// digits are rounded wrongly only if the exact digits following them are a
+// run of more than 25 nines or zeros.  Values whose exact decimal expansion
+// fits in the digit buffer are converted exactly.
 const decimalGuardDigits = 30
+
+// decimalDigits returns the number of significant decimal digits to keep for
+// formatting mant * 2^(exp-63) with the format fmt and precision prec: the
+// printed digits plus guard digits, or all digits of the exact decimal
+// expansion if there are fewer.
+func decimalDigits(fmt byte, prec int, exp int) int {
+	var need int
+	switch fmt {
+	case 'e', 'E':
+		need = max(prec, 0) + 1
+	case 'g', 'G':
+		need = max(prec, 21)
+	default: // 'f': the integer digits and prec fraction digits
+		// the value is below 2^(exp+1), so it has at most this many integer digits
+		intDigits := int(math.Floor(float64(exp+1)*math.Log10(2))) + 2
+		need = max(intDigits+max(prec, 0), 0)
+	}
+	// mant * 2^k with mant < 2^64 has at most 64*log10(2) + k*log10(2)
+	// significant digits for k >= 0, and, being mant * 5^-k / 10^-k, at most
+	// 64*log10(2) - k*log10(5) for k < 0
+	k := float64(exp - 63)
+	exact := 64 * math.Log10(2)
+	if k >= 0 {
+		exact += k * math.Log10(2)
+	} else {
+		exact -= k * math.Log10(5)
+	}
+	return min(need+decimalGuardDigits, int(exact)+2)
+}
 
 // bigFtoa uses multiprecision computations to format a float.
 func bigFtoa(dst []byte, prec int, fmt byte, neg bool, mant uint64, exp int) []byte {
-	d := new(decimal)
-	// 'e' and 'g' only need the leading digits. Every shift pass truncates the
-	// digits beyond the limit, so keep enough guard digits that the rounding
-	// digits stay exact; 'f' needs all integer digits.
-	switch fmt {
-	case 'e', 'E':
-		d.max = prec + 1 + decimalGuardDigits
-	case 'g', 'G':
-		d.max = max(prec, 21) + decimalGuardDigits
+	// Every shift pass truncates the digits beyond the buffer, so the buffer
+	// holds the printed digits and enough guard digits that the rounding
+	// digits stay exact. Most conversions fit in the array on the stack.
+	var buf [800]byte
+	var digits []byte
+	if n := max(decimalDigits(fmt, prec, exp), 24); n <= len(buf) {
+		digits = buf[:n]
+	} else {
+		digits = make([]byte, n)
 	}
+	d := &decimal{d: digits}
 	d.Assign(mant)
 	d.Shift(exp - 63)
 	var digs decimalSlice
@@ -105,7 +139,7 @@ func bigFtoa(dst []byte, prec int, fmt byte, neg bool, mant uint64, exp int) []b
 		}
 		d.Round(prec)
 	}
-	digs = decimalSlice{d: d.d[:], nd: d.nd, dp: d.dp}
+	digs = decimalSlice{d: d.d, nd: d.nd, dp: d.dp}
 
 	return formatDigits(dst, neg, digs, prec, fmt)
 }

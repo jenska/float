@@ -14,20 +14,10 @@ package float
 import "math/bits"
 
 type decimal struct {
-	d     [800]byte // digits, big-endian representation
-	nd    int       // number of digits used
-	dp    int       // decimal point
-	trunc bool      // discarded nonzero digits beyond d[:nd]
-	max   int       // number of digits to keep, if nonzero and below len(d)
-}
-
-// limit returns the number of digits a keeps; digits beyond it are dropped
-// and recorded in trunc.
-func (a *decimal) limit() int {
-	if a.max > 0 && a.max < len(a.d) {
-		return a.max
-	}
-	return len(a.d)
+	d     []byte // digits, big-endian representation; digits beyond len(d) are dropped
+	nd    int    // number of digits used
+	dp    int    // decimal point
+	trunc bool   // discarded nonzero digits beyond d[:nd]
 }
 
 func (a *decimal) String() string {
@@ -118,7 +108,7 @@ const maxShift = bits.UintSize - 4
 
 // Binary shift right (/ 2) by k bits.  k <= maxShift to avoid overflow.
 func rightShift(a *decimal, k uint) {
-	lim := a.limit()
+	lim := len(a.d)
 	r := 0 // read pointer
 	w := 0 // write pointer
 
@@ -278,7 +268,7 @@ func prefixIsLessThan(b []byte, s string) bool {
 
 // Binary shift left (* 2) by k bits.  k <= maxShift to avoid overflow.
 func leftShift(a *decimal, k uint) {
-	lim := a.limit()
+	lim := len(a.d)
 	delta := leftcheats[k].delta
 	if prefixIsLessThan(a.d[0:a.nd], leftcheats[k].cutoff) {
 		delta--
