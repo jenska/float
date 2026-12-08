@@ -58,10 +58,16 @@ var constantBits = [...]struct {
 	ConstLog10Of2: {0x3FFD, 0x9A209A84FBCFF798, 0x8F8959AC0B7C9178},
 }
 
-// Value returns c correctly rounded to the current RoundingPrecision using the
-// current RoundingMode, and raises the inexact exception. The X80Pi, X80E, ...
-// variables hold the round-to-nearest values at full precision.
+// Constant returns c correctly rounded to the current RoundingPrecision using
+// the current RoundingMode, and raises the inexact exception. The X80Pi,
+// X80E, ... variables hold the round-to-nearest values at full precision.
+// For a c that is not one of the Const values, Constant raises the invalid
+// exception and returns DefaultNaN.
 func (e *Env) Constant(c Constant) X80 {
+	if c < 0 || int(c) >= len(constantBits) {
+		e.Raise(ExceptionInvalid)
+		return e.defaultNaN()
+	}
 	k := constantBits[c]
 	return e.roundAndPackFloatX80(e.RoundingPrecision, false, k.exp, k.hi, k.lo|1)
 }

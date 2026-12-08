@@ -382,6 +382,18 @@ func TestConstantValue(t *testing.T) {
 			}
 		}
 	}
+
+	// unknown constants are invalid instead of panicking
+	for _, c := range []Constant{-1, ConstLog10Of2 + 1, 1000} {
+		e := &Env{}
+		if got := e.Constant(c); got != X80NaN || e.Exception != ExceptionInvalid {
+			t.Errorf("Constant(%d) = %s exc %#x, want default NaN with invalid", c, got.Internal(), e.Exception)
+		}
+		ClearExceptions()
+		if got := c.Value(); got != DefaultNaN || GetExceptions() != ExceptionInvalid {
+			t.Errorf("Constant %d: Value() = %s exc %#x, want DefaultNaN with invalid", c, got.Internal(), GetExceptions())
+		}
+	}
 }
 
 func TestPow10AndParse(t *testing.T) {

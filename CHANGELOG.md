@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - In the directed rounding modes, the transcendental functions now round correctly where the result is derived from the argument instead of being evaluated: `Sin`, `Tan`, `Atan`, `Asin`, `Sinh`, `Tanh`, `Atanh`, `Expm1` and `Log1p` of tiny arguments, `Cos` and `Cosh` of tiny arguments, `Tanh` for |x| >= 32 and `Expm1` for x <= -64. They returned the argument or ±1 unchanged, for example `Sin(2^-40)` = 2^-40 instead of the next value toward zero when rounding toward zero. Underflow is now raised only when the result is tiny
 - `Format` and `String` print the exact digits for outputs longer than about 800 digits: the integer digits of `'f'` for values of 1e800 and more, and `'e'`, `'g'` and `'f'` with a precision of more than about 770 digits. Digits beyond the 800th were printed as zeros or rounded wrongly
+- `Constant.Value` and `Env.Constant` with a value that is not one of the `Const` constants raise the invalid exception and return `DefaultNaN` instead of panicking with an index out of range
 
 ## [1.3.0] - 2026-10-10
 
