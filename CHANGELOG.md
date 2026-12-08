@@ -9,9 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **Breaking:** `X80.Format(fmt byte, prec int) string` is renamed to `X80.Text`, as in `math/big.Float`. Replace `x.Format('e', 10)` with `x.Text('e', 10)`
+- `String`, `%v` and `Text` with precision -1 print the shortest decimal that `Parse` reads back as the same value, like `strconv.FormatFloat` for `float64`: `Parse("0.1").String()` is `0.1` instead of `0.100000000000000000001`. `'g'` then uses an exponent from 1e+06 on, as for `float64`; `Text('g', 21)` gives the previous output
 
 ### Added
-- `X80` implements `fmt.Formatter`: `fmt.Printf("%.3f", x)` and the verbs `b`, `e`, `E`, `f`, `F`, `g`, `G` and `v` work with widths, precisions and the `+`, ` `, `-` and `0` flags as for `float64`. Without a precision, `%v`, `%g` and `%G` print enough digits to round-trip, like `String`
+- `X80` implements `fmt.Formatter`: `fmt.Printf("%.3f", x)` and the verbs `b`, `e`, `E`, `f`, `F`, `g`, `G` and `v` work with widths, precisions and the `+`, ` `, `-` and `0` flags as for `float64`. Without a precision, `%v`, `%g` and `%G` print the shortest digits, like `String`
 
 ### Fixed
 - In the directed rounding modes, the transcendental functions now round correctly where the result is derived from the argument instead of being evaluated: `Sin`, `Tan`, `Atan`, `Asin`, `Sinh`, `Tanh`, `Atanh`, `Expm1` and `Log1p` of tiny arguments, `Cos` and `Cosh` of tiny arguments, `Tanh` for |x| >= 32 and `Expm1` for x <= -64. They returned the argument or ±1 unchanged, for example `Sin(2^-40)` = 2^-40 instead of the next value toward zero when rounding toward zero. Underflow is now raised only when the result is tiny

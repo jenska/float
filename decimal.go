@@ -102,6 +102,26 @@ func (a *decimal) Assign(v uint64) {
 	trim(a)
 }
 
+// assign128 sets a to the 128-bit value hi:lo; a must hold at least 39 digits.
+func (a *decimal) assign128(hi, lo uint64) {
+	var buf [40]byte
+	n := 0
+	for hi|lo != 0 {
+		var r uint64
+		hi, r = hi/10, hi%10
+		lo, r = bits.Div64(r, lo, 10)
+		buf[n] = byte(r + '0')
+		n++
+	}
+	a.nd = 0
+	for n--; n >= 0; n-- {
+		a.d[a.nd] = buf[n]
+		a.nd++
+	}
+	a.dp = a.nd
+	trim(a)
+}
+
 // Maximum shift that we can do in one pass without overflow.
 // A uint has 32 or 64 bits, and we have to be able to accommodate 9<<k.
 const maxShift = bits.UintSize - 4

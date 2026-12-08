@@ -17,7 +17,7 @@ func ExampleX80() {
 	sqrtpi2 := pi2.Sqrt()
 	fmt.Println(sqrtpi2.Mul(sqrtpi2).Sub(pi2))
 	// Output:
-	// 3.14159265358979323851
+	// 3.1415926535897932385
 	// 3.1415926536e+00
 	// 0
 }

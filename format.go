@@ -22,8 +22,9 @@ import (
 // printed by the 'e', 'E', 'f', 'g' and 'G' formats.
 // For 'e', 'E', 'f' it is the number of digits after the decimal point.
 // For 'g' and 'G' it is the maximum number of significant digits (trailing
-// zeros are removed); a negative prec uses 21 digits, enough for any X80 value
-// to round-trip.
+// zeros are removed). The special precision -1 uses the smallest number of
+// digits necessary for Parse to return a exactly, as in strconv.FormatFloat;
+// 'g' then uses an exponent if it is less than -4 or at least 6.
 func (a X80) Text(fmt byte, prec int) string {
 	return string(a.genericFtoa(make([]byte, 0, max(prec+4, 24)), fmt, prec))
 }
@@ -96,27 +97,36 @@ func decimalDigits(fmt byte, prec int, exp int) int {
 		intDigits := int(math.Floor(float64(exp+1)*math.Log10(2))) + 2
 		need = max(intDigits+max(prec, 0), 0)
 	}
-	// mant * 2^k with mant < 2^64 has at most 64*log10(2) + k*log10(2)
+	return min(need+decimalGuardDigits, exactDigits(exp))
+}
+
+// exactDigits returns an upper bound for the number of significant digits of
+// the exact decimal expansion of mant * 2^(exp-63) for any mant < 2^65.
+func exactDigits(exp int) int {
+	// mant * 2^k with mant < 2^65 has at most 65*log10(2) + k*log10(2)
 	// significant digits for k >= 0, and, being mant * 5^-k / 10^-k, at most
-	// 64*log10(2) - k*log10(5) for k < 0
+	// 65*log10(2) - k*log10(5) for k < 0
 	k := float64(exp - 63)
-	exact := 64 * math.Log10(2)
+	exact := 65 * math.Log10(2)
 	if k >= 0 {
 		exact += k * math.Log10(2)
 	} else {
 		exact -= k * math.Log10(5)
 	}
-	return min(need+decimalGuardDigits, int(exact)+2)
+	return int(exact) + 2
 }
 
 // bigFtoa uses multiprecision computations to format a float.
 func bigFtoa(dst []byte, prec int, fmt byte, neg bool, mant uint64, exp int) []byte {
+	if prec < 0 {
+		return shortestFtoa(dst, fmt, neg, mant, exp)
+	}
 	// Every shift pass truncates the digits beyond the buffer, so the buffer
 	// holds the printed digits and enough guard digits that the rounding
 	// digits stay exact. Most conversions fit in the array on the stack.
 	var buf [800]byte
 	var digits []byte
-	if n := max(decimalDigits(fmt, prec, exp), 24); n <= len(buf) {
+	if n := max(decimalDigits(fmt, prec, exp), 40); n <= len(buf) {
 		digits = buf[:n]
 	} else {
 		digits = make([]byte, n)
@@ -124,7 +134,6 @@ func bigFtoa(dst []byte, prec int, fmt byte, neg bool, mant uint64, exp int) []b
 	d := &decimal{d: digits}
 	d.Assign(mant)
 	d.Shift(exp - 63)
-	var digs decimalSlice
 
 	// Round appropriately.
 	switch fmt {
@@ -133,19 +142,170 @@ func bigFtoa(dst []byte, prec int, fmt byte, neg bool, mant uint64, exp int) []b
 	case 'f':
 		d.Round(d.dp + prec)
 	case 'g', 'G':
-		if prec < 0 {
-			prec = 21
-		} else if prec == 0 {
+		if prec == 0 {
 			prec = 1
 		}
 		d.Round(prec)
 	}
-	digs = decimalSlice{d: d.d, nd: d.nd, dp: d.dp}
-
-	return formatDigits(dst, neg, digs, prec, fmt)
+	digs := decimalSlice{d: d.d, nd: d.nd, dp: d.dp}
+	return formatDigits(dst, neg, digs, prec, fmt, false)
 }
 
-func formatDigits(dst []byte, neg bool, digs decimalSlice, prec int, fmt byte) []byte {
+// shortestFtoa formats mant * 2^(exp-63) with the fewest digits that Parse
+// reads back as the same value.
+func shortestFtoa(dst []byte, fmt byte, neg bool, mant uint64, exp int) []byte {
+	// The shortest digits are at most 21, and found within 24 digits of the
+	// value and of its rounding bounds; guard digits keep those exact.
+	const n = 24 + decimalGuardDigits
+	var db, ub, lb [n]byte
+	d, upper, lower := &decimal{d: db[:]}, &decimal{d: ub[:]}, &decimal{d: lb[:]}
+	if !roundShortest(d, upper, lower, mant, exp) {
+		m := max(exactDigits(exp), 40) // all digits, so nothing is truncated
+		d, upper, lower = &decimal{d: make([]byte, m)}, &decimal{d: make([]byte, m)}, &decimal{d: make([]byte, m)}
+		roundShortest(d, upper, lower, mant, exp)
+	}
+	prec := 0
+	switch fmt {
+	case 'e', 'E':
+		prec = max(d.nd-1, 0)
+	case 'f':
+		prec = max(d.nd-d.dp, 0)
+	case 'g', 'G':
+		prec = d.nd
+	}
+	digs := decimalSlice{d: d.d, nd: d.nd, dp: d.dp}
+	return formatDigits(dst, neg, digs, prec, fmt, true)
+}
+
+// x80MinExp is the unbiased exponent of the smallest normal and of the
+// subnormal X80 values, whose significand has its integer bit in bit 63.
+const x80MinExp = 1 - 0x3FFF
+
+// roundShortest sets d to the shortest decimal that Parse rounds back to
+// mant * 2^(exp-63) in the round-to-nearest-even mode, using upper and lower
+// for the bounds of the rounding interval; all three need at least 40
+// digits.  It is strconv's algorithm for a significand of 64 bits with an
+// explicit integer bit.  If the buffers are too short to hold the exact
+// expansions, the digits that decide the result could be off by the
+// truncation; roundShortest then reports false and the caller retries with
+// buffers that hold every digit.
+func roundShortest(d, upper, lower *decimal, mant uint64, exp int) bool {
+	d.Assign(mant)
+	d.Shift(exp - 63)
+	if mant == 0 {
+		d.nd = 0
+		return true
+	}
+	if uncertain(d) {
+		return false
+	}
+	// The closest shorter number is at least 10^(dp-nd) away, and the
+	// bounds below are at most 2^(exp-63) away, so d is already shortest if
+	// 10^(dp-nd) > 2^(exp-63); log2(10) > 3.32.
+	if exp > x80MinExp && 332*(d.dp-d.nd) >= 100*(exp-63) {
+		return true
+	}
+
+	// The next higher value is (mant+1) * 2^(exp-63); the upper bound is
+	// halfway between, (2*mant+1) * 2^(exp-64).
+	upper.assign128(mant>>63, mant<<1|1)
+	upper.Shift(exp - 64)
+
+	// The next lower value is (mant-1) * 2^(exp-63), unless mant is a power
+	// of two above the subnormal range, where it is (2*mant-1) * 2^(exp-64);
+	// call it mantlo * 2^(explo-63). The lower bound is halfway between.
+	mantlo, explo := mant-1, exp
+	if mant == 1<<63 && exp > x80MinExp {
+		mantlo, explo = mant*2-1, exp-1 // mant*2-1 wraps to 2^64-1
+	}
+	lower.assign128(mantlo>>63, mantlo<<1|1)
+	lower.Shift(explo - 64)
+	if uncertain(upper) || uncertain(lower) {
+		return false
+	}
+
+	// The bounds are possible outputs only if the original significand is
+	// even, so that round-to-even rounds them to the original value.
+	inclusive := mant%2 == 0
+
+	// upperdelta is 0 while the digits of d and upper agree, 1 after a
+	// difference of 1 followed only by 9s in d and 0s in upper, and 2 once
+	// rounding up certainly stays within the upper bound.
+	var upperdelta uint8
+
+	// Walk along until d has distinguished itself from upper and lower.
+	for ui := 0; ; ui++ {
+		// upper has the most integer digits, so mi and li may start at -1
+		mi := ui - upper.dp + d.dp
+		if mi >= d.nd {
+			break
+		}
+		li := ui - upper.dp + lower.dp
+		l := byte('0') // lower digit
+		if li >= 0 && li < lower.nd {
+			l = lower.d[li]
+		}
+		m := byte('0') // middle digit
+		if mi >= 0 {
+			m = d.d[mi]
+		}
+		u := byte('0') // upper digit
+		if ui < upper.nd {
+			u = upper.d[ui]
+		}
+
+		// Rounding down is fine if lower has a different digit, or if lower
+		// is inclusive and is exactly the result of rounding down.
+		okdown := l != m || inclusive && li+1 == lower.nd
+
+		switch {
+		case upperdelta == 0 && m+1 < u:
+			upperdelta = 2
+		case upperdelta == 0 && m != u:
+			upperdelta = 1
+		case upperdelta == 1 && (m != '9' || u != '0'):
+			upperdelta = 2
+		}
+		// Rounding up is fine if upper has a different digit and either
+		// upper is inclusive or above the result of rounding up.
+		okup := upperdelta > 0 && (inclusive || upperdelta > 1 || ui+1 < upper.nd)
+
+		switch {
+		case okdown && okup:
+			d.Round(mi + 1)
+			return true
+		case okdown:
+			d.RoundDown(mi + 1)
+			return true
+		case okup:
+			d.RoundUp(mi + 1)
+			return true
+		}
+	}
+	return true
+}
+
+// uncertain reports whether truncation may have changed the leading 24
+// digits of a: the truncation in each shift pass changes a by less than one
+// unit in its last digit, which reaches the leading digits only through a
+// run of 9s or 0s between them and the last 3 digits.  Trailing zeros are
+// trimmed, so such a run of 0s shows as a shortened a.
+func uncertain(a *decimal) bool {
+	if !a.trunc {
+		return false
+	}
+	if a.nd < len(a.d)-3 {
+		return true
+	}
+	nines, zeros := true, true
+	for _, c := range a.d[24 : a.nd-3] {
+		nines = nines && c == '9'
+		zeros = zeros && c == '0'
+	}
+	return nines || zeros
+}
+
+func formatDigits(dst []byte, neg bool, digs decimalSlice, prec int, fmt byte, shortest bool) []byte {
 	switch fmt {
 	case 'e', 'E':
 		return fmtE(dst, neg, digs, prec, fmt)
@@ -158,6 +318,11 @@ func formatDigits(dst []byte, neg bool, digs decimalSlice, prec int, fmt byte) [
 		}
 		// %e is used if the exponent from the conversion
 		// is less than -4 or greater than or equal to the precision.
+		// For the shortest digits the precision is 6 for this decision, as
+		// in strconv and math/big.
+		if shortest {
+			eprec = 6
+		}
 		exp := digs.dp - 1
 		if exp < -4 || exp >= eprec {
 			if prec > digs.nd {
@@ -298,7 +463,8 @@ func (a X80) Internal() string {
 	return fmt.Sprintf("%04X%016X", a.high, a.low)
 }
 
-// String formats a with the 'g' verb and enough digits to round-trip.
+// String formats a like a.Text('g', -1): with the fewest digits that Parse
+// reads back as a.
 func (a X80) String() string {
 	return a.Text('g', -1)
 }
@@ -306,8 +472,8 @@ func (a X80) String() string {
 // Format implements fmt.Formatter, so that X80 values work with the
 // floating-point verbs of the fmt package: 'b', 'e', 'E', 'f', 'F', 'g', 'G'
 // and 'v', which is 'g'. The precision is as in Text; the default is 6
-// for 'e', 'E', 'f' and 'F', and enough digits to round-trip for 'g', 'G'
-// and 'v', as in String. The width and the '+', ' ', '-' and '0' flags
+// for 'e', 'E', 'f' and 'F', and the fewest digits that read back as the
+// same value for 'g', 'G' and 'v', as in String. The width and the '+', ' ', '-' and '0' flags
 // behave as for float64: '0' pads with zeros after the sign, except for
 // infinities and NaNs, which are padded with spaces.
 func (a X80) Format(s fmt.State, verb rune) {

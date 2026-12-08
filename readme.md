@@ -139,7 +139,7 @@ Typical performance on modern hardware:
 - Basic arithmetic: ~5-35 ns per operation
 - Transcendental functions: ~130-400 ns per operation
 - Conversions: ~3-20 ns per operation
-- `Parse`, `String`: ~200-300 ns
+- `Parse`: ~200-300 ns; `String` (shortest digits): ~700 ns, `Text('g', 21)`: ~200 ns
 
 ## Examples
 
@@ -155,7 +155,7 @@ import (
 
 func main() {
 	pi := float.X80Pi
-	fmt.Println(pi)               // 21 significant digits
+	fmt.Println(pi)               // shortest digits that read back exactly
 	fmt.Println(pi.Text('e', 10)) // fixed number of decimals
 	fmt.Printf("%9.4f|%-9.2e|%+g\n", pi, pi, pi.Neg())
 
@@ -170,11 +170,11 @@ func main() {
 
 Output:
 ```
-3.14159265358979323851
+3.1415926535897932385
 3.1415926536e+00
-   3.1416|3.14e+00 |-3.14159265358979323851
-0.300000000000000000011
-2.71828182845904523543 0.5
+   3.1416|3.14e+00 |-3.1415926535897932385
+0.3
+2.7182818284590452354 0.5
 ```
 
 ### Exception Handling
@@ -272,7 +272,7 @@ func main() {
 Output:
 ```
 float64: 0.33333333333333331483
-X80:     0.333333333333333333342
+X80:     0.33333333333333333334
 ```
 
 ## Testing & Validation
