@@ -332,7 +332,7 @@ func TestReferenceFormat(t *testing.T) {
 			fmt  byte
 			prec int
 		}{{'e', 18}, {'E', 5}, {'g', 21}, {'g', 6}, {'f', 3}} {
-			if got, want := a.Format(c.fmt, c.prec), b.Text(c.fmt, c.prec); got != want {
+			if got, want := a.Text(c.fmt, c.prec), b.Text(c.fmt, c.prec); got != want {
 				t.Fatalf("Format(%s, %q, %d) = %s, want %s", a.Internal(), c.fmt, c.prec, got, want)
 			}
 		}
@@ -360,7 +360,7 @@ func TestReferenceFormatLong(t *testing.T) {
 			fmt  byte
 			prec int
 		}{{'f', 0}, {'f', 40}, {'f', 16500}, {'e', 1000}, {'e', 12000}, {'g', 2500}, {'E', 900}} {
-			if got, want := a.Format(c.fmt, c.prec), b.Text(c.fmt, c.prec); got != want {
+			if got, want := a.Text(c.fmt, c.prec), b.Text(c.fmt, c.prec); got != want {
 				t.Errorf("Format(%s, %q, %d) differs from math/big at byte %d of %d",
 					a.Internal(), c.fmt, c.prec, firstDiff(got, want), len(want))
 			}
@@ -391,7 +391,7 @@ func TestFormatSpecials(t *testing.T) {
 		{packFloatX80(false, 0x3FFF-16000, 1<<63), 'e', 3, "3.312e-4817"},
 		{X80Zero, 'g', -1, "0"},
 	} {
-		if got := c.a.Format(c.fmt, c.prec); got != c.want {
+		if got := c.a.Text(c.fmt, c.prec); got != c.want {
 			t.Errorf("Format(%s, %q, %d) = %q, want %q", c.a.Internal(), c.fmt, c.prec, got, c.want)
 		}
 	}

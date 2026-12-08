@@ -90,7 +90,7 @@ separate `Env`s share no state. The zero `Env` rounds to nearest even at
 | `Bytes96` | `NewFromBytes96` | .X (12 bytes) |
 | `Bytes` | `NewFromBytes` | 10-byte x87 format |
 | `Bits` | `NewFromBits` | raw sign/exponent and significand |
-| `Format`, `Append`, `String` | `Parse` | decimal strings, for .P packed decimal |
+| `Text`, `Append`, `String`, `fmt` verbs | `Parse` | decimal strings, for .P packed decimal |
 
 The `...Bits` conversions preserve NaN payloads and signaling NaNs, which Go's
 `float32`/`float64` handling may not.
@@ -155,8 +155,9 @@ import (
 
 func main() {
 	pi := float.X80Pi
-	fmt.Println(pi)                 // 21 significant digits
-	fmt.Println(pi.Format('e', 10)) // fixed number of decimals
+	fmt.Println(pi)               // 21 significant digits
+	fmt.Println(pi.Text('e', 10)) // fixed number of decimals
+	fmt.Printf("%9.4f|%-9.2e|%+g\n", pi, pi, pi.Neg())
 
 	x, err := float.Parse("0.1")
 	if err != nil {
@@ -171,6 +172,7 @@ Output:
 ```
 3.14159265358979323851
 3.1415926536e+00
+   3.1416|3.14e+00 |-3.14159265358979323851
 0.300000000000000000011
 2.71828182845904523543 0.5
 ```

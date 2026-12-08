@@ -192,7 +192,7 @@ func BenchmarkDecimal(b *testing.B) {
 		})
 	}
 	run("String", func(i int) { sinkStr = xs[i].String() })
-	run("Format_e", func(i int) { sinkStr = xs[i].Format('e', 10) })
+	run("Text_e", func(i int) { sinkStr = xs[i].Text('e', 10) })
 	huge := spread(51, 16000)
 	run("String/huge", func(i int) { sinkStr = huge[i].String() })
 	run("Parse", func(i int) { sinkX80, _ = Parse(strs[i]) })

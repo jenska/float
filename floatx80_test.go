@@ -10,7 +10,7 @@ import (
 func ExampleX80() {
 	pi := float.X80Pi
 	fmt.Println(pi)
-	fmt.Println(pi.Format('e', 10))
+	fmt.Println(pi.Text('e', 10))
 
 	// The square of a correctly rounded square root recovers 2*pi exactly here.
 	pi2 := pi.Add(pi)
@@ -35,8 +35,8 @@ func ExampleEnv() {
 		})
 	}
 	wg.Wait()
-	fmt.Println(third[0].Format('e', 22), inexact[0])
-	fmt.Println(third[1].Format('e', 22), inexact[1])
+	fmt.Println(third[0].Text('e', 22), inexact[0])
+	fmt.Println(third[1].Text('e', 22), inexact[1])
 	// Output:
 	// 3.3333333333333333331526e-01 true
 	// 3.3333333333333333334237e-01 true

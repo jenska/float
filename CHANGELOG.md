@@ -7,9 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Breaking:** `X80.Format(fmt byte, prec int) string` is renamed to `X80.Text`, as in `math/big.Float`. Replace `x.Format('e', 10)` with `x.Text('e', 10)`
+
+### Added
+- `X80` implements `fmt.Formatter`: `fmt.Printf("%.3f", x)` and the verbs `b`, `e`, `E`, `f`, `F`, `g`, `G` and `v` work with widths, precisions and the `+`, ` `, `-` and `0` flags as for `float64`. Without a precision, `%v`, `%g` and `%G` print enough digits to round-trip, like `String`
+
 ### Fixed
 - In the directed rounding modes, the transcendental functions now round correctly where the result is derived from the argument instead of being evaluated: `Sin`, `Tan`, `Atan`, `Asin`, `Sinh`, `Tanh`, `Atanh`, `Expm1` and `Log1p` of tiny arguments, `Cos` and `Cosh` of tiny arguments, `Tanh` for |x| >= 32 and `Expm1` for x <= -64. They returned the argument or ±1 unchanged, for example `Sin(2^-40)` = 2^-40 instead of the next value toward zero when rounding toward zero. Underflow is now raised only when the result is tiny
-- `Format` and `String` print the exact digits for outputs longer than about 800 digits: the integer digits of `'f'` for values of 1e800 and more, and `'e'`, `'g'` and `'f'` with a precision of more than about 770 digits. Digits beyond the 800th were printed as zeros or rounded wrongly
+- `Text` (previously `Format`) and `String` print the exact digits for outputs longer than about 800 digits: the integer digits of `'f'` for values of 1e800 and more, and `'e'`, `'g'` and `'f'` with a precision of more than about 770 digits. Digits beyond the 800th were printed as zeros or rounded wrongly
 - `Constant.Value` and `Env.Constant` with a value that is not one of the `Const` constants raise the invalid exception and return `DefaultNaN` instead of panicking with an index out of range
 
 ## [1.3.0] - 2026-10-10
